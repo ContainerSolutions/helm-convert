@@ -6,12 +6,10 @@ import (
 
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/kylelemons/godebug/pretty"
-	"sigs.k8s.io/kustomize/k8sdeps/kunstruct"
-	"sigs.k8s.io/kustomize/pkg/gvk"
-	"sigs.k8s.io/kustomize/pkg/resid"
-	"sigs.k8s.io/kustomize/pkg/resmap"
-	"sigs.k8s.io/kustomize/pkg/resource"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	"sigs.k8s.io/kustomize/api/hasher"
+	"sigs.k8s.io/kustomize/api/resource"
+	ktypes "sigs.k8s.io/kustomize/api/types"
+	"sigs.k8s.io/kustomize/kyaml/resid"
 )
 
 type configMapTransformerArgs struct {
@@ -20,8 +18,8 @@ type configMapTransformerArgs struct {
 }
 
 func TestConfigMapRun(t *testing.T) {
-	var configmap = gvk.Gvk{Version: "v1", Kind: "ConfigMap"}
-	var rf = resource.NewFactory(kunstruct.NewKunstructuredFactoryImpl())
+	var configmap = resid.Gvk{Version: "v1", Kind: "ConfigMap"}
+	var rf = testResourceFactory{Factory: resource.NewFactory(&hasher.Hasher{})}
 
 	for _, test := range []struct {
 		name     string
@@ -33,7 +31,7 @@ func TestConfigMapRun(t *testing.T) {
 			input: &configMapTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(configmap, "configmap1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -63,7 +61,7 @@ spring.datasource.password=pass123
 						ktypes.ConfigMapArgs{
 							GeneratorArgs: ktypes.GeneratorArgs{
 								Name: "configmap1",
-								DataSources: ktypes.DataSources{
+								KvPairSources: ktypes.KvPairSources{
 									LiteralSources: []string{
 										"SOME_ENV=development",
 										"somekey=not a file",
@@ -75,7 +73,7 @@ spring.datasource.password=pass123
 					},
 				},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{},
+					ResMap: types.ResourceMap{},
 					SourceFiles: map[string]string{
 						"configmap1-application.properties": `
 app.name=My app

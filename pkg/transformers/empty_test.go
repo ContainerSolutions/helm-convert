@@ -6,12 +6,10 @@ import (
 
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/kylelemons/godebug/pretty"
-	"sigs.k8s.io/kustomize/k8sdeps/kunstruct"
-	"sigs.k8s.io/kustomize/pkg/gvk"
-	"sigs.k8s.io/kustomize/pkg/resid"
-	"sigs.k8s.io/kustomize/pkg/resmap"
-	"sigs.k8s.io/kustomize/pkg/resource"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	"sigs.k8s.io/kustomize/api/hasher"
+	"sigs.k8s.io/kustomize/api/resource"
+	ktypes "sigs.k8s.io/kustomize/api/types"
+	"sigs.k8s.io/kustomize/kyaml/resid"
 )
 
 type emptyTransformerArgs struct {
@@ -20,9 +18,9 @@ type emptyTransformerArgs struct {
 }
 
 func TestEmptyRun(t *testing.T) {
-	var ingress = gvk.Gvk{Kind: "Ingress"}
-	var deploy = gvk.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
-	var rf = resource.NewFactory(kunstruct.NewKunstructuredFactoryImpl())
+	var ingress = resid.Gvk{Kind: "Ingress"}
+	var deploy = resid.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
+	var rf = testResourceFactory{Factory: resource.NewFactory(&hasher.Hasher{})}
 
 	for _, test := range []struct {
 		name     string
@@ -34,7 +32,7 @@ func TestEmptyRun(t *testing.T) {
 			input: &emptyTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(ingress, "ing1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -106,7 +104,7 @@ func TestEmptyRun(t *testing.T) {
 			expected: &emptyTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(ingress, "ing1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",

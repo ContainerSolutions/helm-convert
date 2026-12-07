@@ -13,22 +13,23 @@ import (
 
 	"github.com/ghodss/yaml"
 	"github.com/golang/glog"
-	"k8s.io/helm/pkg/chartutil"
-	"k8s.io/helm/pkg/downloader"
-	"k8s.io/helm/pkg/getter"
-	helm_env "k8s.io/helm/pkg/helm/environment"
-	"k8s.io/helm/pkg/manifest"
-	"k8s.io/helm/pkg/proto/hapi/chart"
-	"k8s.io/helm/pkg/renderutil"
-	"k8s.io/helm/pkg/repo"
-	"k8s.io/helm/pkg/strvals"
+	"helm.sh/helm/v4/pkg/chart"
+	"helm.sh/helm/v4/pkg/chart/common"
+	commonutil "helm.sh/helm/v4/pkg/chart/common/util"
+	"helm.sh/helm/v4/pkg/chart/loader"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/cli/values"
+	"helm.sh/helm/v4/pkg/downloader"
+	"helm.sh/helm/v4/pkg/engine"
+	"helm.sh/helm/v4/pkg/getter"
+	"helm.sh/helm/v4/pkg/strvals"
 )
 
-var defaultKubeVersion = fmt.Sprintf("%s.%s", chartutil.DefaultKubeVersion.Major, chartutil.DefaultKubeVersion.Minor)
+var defaultKubeVersion = common.DefaultCapabilities.KubeVersion.String()
 
 // Helm type
 type Helm struct {
-	settings helm_env.EnvSettings
+	settings *cli.EnvSettings
 	out      io.Writer
 }
 
@@ -49,7 +50,7 @@ type LoadChartConfig struct {
 
 // RenderChartConfig define the configuration to render a chart
 type RenderChartConfig struct {
-	ChartRequested *chart.Chart
+	ChartRequested chart.Charter
 	Name           string
 	Namespace      string
 	ValueFiles     ValueFiles
@@ -59,7 +60,7 @@ type RenderChartConfig struct {
 }
 
 // NewHelm constructs helm
-func NewHelm(settings helm_env.EnvSettings, out io.Writer) *Helm {
+func NewHelm(settings *cli.EnvSettings, out io.Writer) *Helm {
 	return &Helm{
 		settings,
 		out,
@@ -67,7 +68,12 @@ func NewHelm(settings helm_env.EnvSettings, out io.Writer) *Helm {
 }
 
 // LoadChart download a chart or load it from cache
-func (h *Helm) LoadChart(c *LoadChartConfig) (*chart.Chart, error) {
+type Manifest struct {
+	Name    string
+	Content string
+}
+
+func (h *Helm) LoadChart(c *LoadChartConfig) (chart.Charter, error) {
 	glog.V(8).Infof("Loading chart with settings %#v", c)
 
 	chartPath, err := h.LocateChartPath(
@@ -88,69 +94,46 @@ func (h *Helm) LoadChart(c *LoadChartConfig) (*chart.Chart, error) {
 	glog.V(8).Infof("Using chart path %v", chartPath)
 
 	// Check chart requirements to make sure all dependencies are present in /charts
-	chartRequested, err := chartutil.Load(chartPath)
+	chartRequested, err := loader.Load(chartPath)
 	if err != nil {
 		return nil, err
-	}
-
-	if req, err := chartutil.LoadRequirements(chartRequested); err == nil {
-		if err := renderutil.CheckDependencies(chartRequested, req); err != nil {
-			if c.DepUp {
-				man := &downloader.Manager{
-					Out:        h.out,
-					ChartPath:  chartPath,
-					HelmHome:   h.settings.Home,
-					Keyring:    c.Keyring,
-					SkipUpdate: false,
-					Getters:    getter.All(h.settings),
-				}
-				if err := man.Update(); err != nil {
-					return nil, err
-				}
-
-				// Update all dependencies which are present in /charts.
-				chartRequested, err = chartutil.Load(chartPath)
-				if err != nil {
-					return nil, err
-				}
-			} else {
-				return nil, err
-			}
-		}
-	} else if err != chartutil.ErrRequirementsNotFound {
-		return nil, fmt.Errorf("cannot load requirements: %v", err)
 	}
 
 	return chartRequested, nil
 }
 
 // RenderChart manifest
-func (h *Helm) RenderChart(c *RenderChartConfig) ([]manifest.Manifest, error) {
-	renderOpts := renderutil.Options{
-		ReleaseOptions: chartutil.ReleaseOptions{
-			Name:      c.Name,
-			Namespace: c.Namespace,
-		},
-		KubeVersion: defaultKubeVersion,
-	}
-	glog.V(8).Infof("Rendering chart with options: %#v\n", renderOpts)
-
+func (h *Helm) RenderChart(c *RenderChartConfig) ([]Manifest, error) {
 	// get combined values and create config
-	rawVals, err := h.Vals(c.ValueFiles, c.Values, c.StringValues, c.FileValues, "", "", "")
+	opts := values.Options{
+		ValueFiles:   c.ValueFiles,
+		Values:       c.Values,
+		StringValues: c.StringValues,
+		FileValues:   c.FileValues,
+	}
+	rawVals, err := opts.MergeValues(getter.All(h.settings))
+	if err != nil {
+		return nil, err
+	}
+	renderVals, err := commonutil.ToRenderValues(
+		c.ChartRequested,
+		rawVals,
+		common.ReleaseOptions{Name: c.Name, Namespace: c.Namespace, IsInstall: true, Revision: 1},
+		common.DefaultCapabilities,
+	)
+	if err != nil {
+		return nil, err
+	}
+	renderedTemplates, err := engine.Render(c.ChartRequested, renderVals)
 	if err != nil {
 		return nil, err
 	}
 
-	config := &chart.Config{Raw: string(rawVals), Values: map[string]*chart.Value{}}
-	glog.V(10).Infof("Chart config: %#v", config)
-	glog.V(10).Info("Chart requested", c.ChartRequested)
-
-	renderedTemplates, err := renderutil.Render(c.ChartRequested, config, renderOpts)
-	if err != nil {
-		return nil, err
+	result := make([]Manifest, 0, len(renderedTemplates))
+	for name, content := range renderedTemplates {
+		result = append(result, Manifest{Name: name, Content: content})
 	}
-
-	return manifest.SplitManifests(renderedTemplates), nil
+	return result, nil
 }
 
 // LocateChartPath looks for a chart directory in known places, and returns either the full path or an error.
@@ -177,7 +160,7 @@ func (h *Helm) LocateChartPath(repoURL, username, password, name, version string
 			if fi.IsDir() {
 				return "", errors.New("cannot verify a directory")
 			}
-			if _, err := downloader.VerifyChart(abs, keyring); err != nil {
+			if _, err := downloader.VerifyChart(abs, abs+".prov", keyring); err != nil {
 				return "", err
 			}
 		}
@@ -188,19 +171,16 @@ func (h *Helm) LocateChartPath(repoURL, username, password, name, version string
 		return name, fmt.Errorf("path %q not found", name)
 	}
 
-	crepo := filepath.Join(h.settings.Home.Repository(), name)
-
-	if _, err := os.Stat(crepo); err == nil {
-		return filepath.Abs(crepo)
-	}
-
 	dl := downloader.ChartDownloader{
-		HelmHome: h.settings.Home,
-		Out:      h.out,
-		Keyring:  keyring,
-		Getters:  getter.All(h.settings),
-		Username: username,
-		Password: password,
+		Out:     h.out,
+		Keyring: keyring,
+		Getters: getter.All(h.settings),
+		Options: []getter.Option{
+			getter.WithBasicAuth(username, password),
+		},
+		RepositoryConfig: h.settings.RepositoryConfig,
+		RepositoryCache:  h.settings.RepositoryCache,
+		ContentCache:     h.settings.ContentCache,
 	}
 
 	if verify {
@@ -208,20 +188,17 @@ func (h *Helm) LocateChartPath(repoURL, username, password, name, version string
 	}
 
 	if repoURL != "" {
-		chartURL, err := repo.FindChartInAuthRepoURL(repoURL, username, password, name, version,
-			certFile, keyFile, caFile, getter.All(h.settings))
-		if err != nil {
-			return "", err
-		}
-		name = chartURL
+		name = strings.TrimRight(repoURL, "/") + "/" + name
 	}
 
-	if _, err := os.Stat(h.settings.Home.Archive()); os.IsNotExist(err) {
-		os.MkdirAll(h.settings.Home.Archive(), 0744)
+	cache := h.settings.RepositoryCache
+	if cache == "" {
+		cache = os.TempDir()
 	}
+	os.MkdirAll(cache, 0744)
 
 	glog.V(8).Infof("Downloading chart '%s' version '%s' with parameters: %#v\n", name, version, dl)
-	filename, _, err := dl.DownloadTo(name, version, h.settings.Home.Archive())
+	filename, _, err := dl.DownloadTo(name, version, cache)
 
 	if err != nil {
 		return filename, err
@@ -292,23 +269,23 @@ func (h *Helm) Vals(valueFiles ValueFiles, values []string, stringValues []strin
 	return yaml.Marshal(base)
 }
 
-//readFile load a file from the local directory or a remote file with a url.
+// readFile load a file from the local directory or a remote file with a url.
 func (h *Helm) readFile(filePath, CertFile, KeyFile, CAFile string) ([]byte, error) {
 	u, _ := url.Parse(filePath)
 	p := getter.All(h.settings)
 
 	// FIXME: maybe someone handle other protocols like ftp.
-	getterConstructor, err := p.ByScheme(u.Scheme)
+	g, err := p.ByScheme(u.Scheme)
 
 	if err != nil {
 		return ioutil.ReadFile(filePath)
 	}
 
-	getter, err := getterConstructor(filePath, CertFile, KeyFile, CAFile)
-	if err != nil {
-		return []byte{}, err
+	options := []getter.Option{}
+	if CertFile != "" || KeyFile != "" || CAFile != "" {
+		options = append(options, getter.WithTLSClientConfig(CertFile, KeyFile, CAFile))
 	}
-	data, err := getter.Get(filePath)
+	data, err := g.Get(filePath, options...)
 	return data.Bytes(), err
 }
 

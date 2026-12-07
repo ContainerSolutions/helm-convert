@@ -7,10 +7,14 @@ import (
 	"strings"
 
 	"github.com/golang/glog"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 var regexpEnv = regexp.MustCompile("^[A-Z0-9_]+$")
+
+type dataSources struct {
+	ktypes.KvPairSources
+}
 
 // TransformDataSource return a Kustomize DataSource from a given ConfigMap.Data or
 // Secret.Data. If all keys from the resource matches an environment variable
@@ -18,7 +22,7 @@ var regexpEnv = regexp.MustCompile("^[A-Z0-9_]+$")
 // extension and the value is multiline then the file is stored as FileSources,
 // otherwise LiteralSources.
 func TransformDataSource(resourceName string, input map[string]string,
-	sourceFiles map[string]string) (dataSources ktypes.DataSources) {
+	sourceFiles map[string]string) (dataSources dataSources) {
 
 	if len(input) == 0 {
 		return

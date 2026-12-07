@@ -3,7 +3,7 @@ package transformers
 
 import (
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 // A Transformer modifies an instance of resources.

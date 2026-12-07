@@ -6,13 +6,10 @@ import (
 
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/kylelemons/godebug/pretty"
-	"sigs.k8s.io/kustomize/k8sdeps/kunstruct"
-	"sigs.k8s.io/kustomize/pkg/gvk"
-	kimage "sigs.k8s.io/kustomize/pkg/image"
-	"sigs.k8s.io/kustomize/pkg/resid"
-	"sigs.k8s.io/kustomize/pkg/resmap"
-	"sigs.k8s.io/kustomize/pkg/resource"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	"sigs.k8s.io/kustomize/api/hasher"
+	"sigs.k8s.io/kustomize/api/resource"
+	ktypes "sigs.k8s.io/kustomize/api/types"
+	"sigs.k8s.io/kustomize/kyaml/resid"
 )
 
 type imageTransformerArgs struct {
@@ -21,8 +18,8 @@ type imageTransformerArgs struct {
 }
 
 func TestImageRun(t *testing.T) {
-	var deploy = gvk.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
-	var rf = resource.NewFactory(kunstruct.NewKunstructuredFactoryImpl())
+	var deploy = resid.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
+	var rf = testResourceFactory{Factory: resource.NewFactory(&hasher.Hasher{})}
 
 	for _, test := range []struct {
 		name     string
@@ -34,7 +31,7 @@ func TestImageRun(t *testing.T) {
 			input: &imageTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(deploy, "deploy1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -94,7 +91,7 @@ func TestImageRun(t *testing.T) {
 			},
 			expected: &imageTransformerArgs{
 				config: &ktypes.Kustomization{
-					Images: []kimage.Image{
+					Images: []ktypes.Image{
 						{Name: "alpine", Digest: "sha256:24a0c4b4a4c0eb97a1aabb8e29f18e917d05abfe1b7a7c07857230879ce7d3d3"},
 						{Name: "busybox"},
 						{Name: "myregistry:5000/namespace/centos", NewTag: "1.2.3"},
@@ -102,7 +99,7 @@ func TestImageRun(t *testing.T) {
 					},
 				},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(deploy, "deploy1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",

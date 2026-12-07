@@ -1,9 +1,11 @@
 package transformers
 
 import (
+	"fmt"
+
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/golang/glog"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 type configMapTransformer struct{}
@@ -32,7 +34,10 @@ func (t *configMapTransformer) Transform(config *ktypes.Kustomization, resources
 			return err
 		}
 
-		obj := resources.ResMap[id].Map()
+		obj, err := resources.ResMap[id].Map()
+		if err != nil {
+			return err
+		}
 
 		if _, found := obj["data"]; !found {
 			glog.V(8).Infof("Data field from configmap '%s' was not found", name)
@@ -50,16 +55,17 @@ func (t *configMapTransformer) Transform(config *ktypes.Kustomization, resources
 			dataMap[key] = value.(string)
 		}
 
-		configMapArg := ktypes.ConfigMapArgs{
-			GeneratorArgs: ktypes.GeneratorArgs{
-				Name: name,
-			},
+		nameString, ok := name.(string)
+		if !ok {
+			return fmt.Errorf("configmap name is %T, expected string", name)
 		}
-
-		configMapArg.GeneratorArgs.DataSources = TransformDataSource(name, dataMap, resources.SourceFiles)
+		configMapArg := ktypes.ConfigMapArgs{
+			GeneratorArgs: ktypes.GeneratorArgs{Name: nameString},
+		}
+		configMapArg.GeneratorArgs.KvPairSources = TransformDataSource(nameString, dataMap, resources.SourceFiles).KvPairSources
 
 		config.ConfigMapGenerator = append(config.ConfigMapGenerator, configMapArg)
-		delete(resources.ResMap, res.Id())
+		delete(resources.ResMap, res.CurId())
 	}
 
 	return nil

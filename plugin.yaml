@@ -1,11 +1,17 @@
 ---
+apiVersion: v1
+type: cli/v1
 name: "convert"
-version: "0.5.3"
-usage: "convert"
-description: |-
-  Convert Helm charts into Kustomize compatible package
-ignoreFlags: false
-useTunnel: false
-command: "$HELM_PLUGIN_DIR/helm-convert"
-hooks:
-  install: "$HELM_PLUGIN_DIR/install.sh"
+version: "0.6.0"
+runtime: subprocess
+sourceURL: https://github.com/ContainerSolutions/helm-convert
+config:
+  usage: "convert"
+  shortHelp: "Convert Helm charts into Kustomize compatible packages"
+  ignoreFlags: false
+runtimeConfig:
+  platformCommand:
+    - command: "$HELM_PLUGIN_DIR/helm-convert"
+  platformHooks:
+    install:
+      - command: "$HELM_PLUGIN_DIR/install.sh"

@@ -6,7 +6,7 @@ import (
 	"sort"
 
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 type secretTransformer struct{}
@@ -40,7 +40,18 @@ func (t *secretTransformer) Transform(config *ktypes.Kustomization, resources *t
 			secretType = "Opaque"
 		}
 
-		obj := resources.ResMap[id].Map()
+		obj, err := resources.ResMap[id].Map()
+		if err != nil {
+			return err
+		}
+		nameString, ok := name.(string)
+		if !ok {
+			return fmt.Errorf("secret name is %T, expected string", name)
+		}
+		secretTypeString, ok := secretType.(string)
+		if !ok {
+			return fmt.Errorf("secret type is %T, expected string", secretType)
+		}
 
 		var data map[string]interface{}
 		if _, found := obj["data"]; found && obj["data"] != nil {
@@ -49,9 +60,9 @@ func (t *secretTransformer) Transform(config *ktypes.Kustomization, resources *t
 
 		secretArg := ktypes.SecretArgs{
 			GeneratorArgs: ktypes.GeneratorArgs{
-				Name: name,
+				Name: nameString,
 			},
-			Type: secretType,
+			Type: secretTypeString,
 		}
 
 		dataDecoded := make(map[string]string, len(data))
@@ -63,10 +74,10 @@ func (t *secretTransformer) Transform(config *ktypes.Kustomization, resources *t
 			dataDecoded[key] = string(decoded)
 		}
 
-		secretArg.GeneratorArgs.DataSources = TransformDataSource(name, dataDecoded, resources.SourceFiles)
+		secretArg.GeneratorArgs.KvPairSources = TransformDataSource(nameString, dataDecoded, resources.SourceFiles).KvPairSources
 
 		config.SecretGenerator = append(config.SecretGenerator, secretArg)
-		delete(resources.ResMap, res.Id())
+		delete(resources.ResMap, res.CurId())
 	}
 
 	// sort by name

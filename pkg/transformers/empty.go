@@ -2,7 +2,7 @@ package transformers
 
 import (
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 type emptyTransformer struct{}
@@ -17,10 +17,16 @@ func NewEmptyTransformer() Transformer {
 // Transform remove empty maps from manifests (ie: empty labels, resources, etc.)
 func (t *emptyTransformer) Transform(config *ktypes.Kustomization, resources *types.Resources) error {
 	for id := range resources.ResMap {
-		obj := resources.ResMap[id].Map()
-
-		_, err := t.emptyRecursive(obj)
+		obj, err := resources.ResMap[id].Map()
 		if err != nil {
+			continue
+		}
+
+		_, err = t.emptyRecursive(obj)
+		if err != nil {
+			continue
+		}
+		if err := types.SetResourceMap(resources.ResMap[id], obj); err != nil {
 			continue
 		}
 	}

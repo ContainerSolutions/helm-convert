@@ -28,17 +28,17 @@ If you don't have Helm installed, you can just download the binary from the
 See `helm convert --help` for usage. Example:
 
 ```bash
-# convert the stable/mongodb chart into Kustomize compatible package
-helm convert --destination mongodb --name mongodb stable/mongodb
+# convert the external-dns/external-dns chart into Kustomize compatible package
+helm convert --name external-dns external-dns/external-dns
 
 # convert chart from a url
-helm convert https://s3-eu-west-1.amazonaws.com/coreos-charts/stable/prometheus-operator
+helm convert https://github.com/prometheus-community/helm-charts/releases/download/prometheus-operator-admission-webhook-0.49.1/prometheus-operator-admission-webhook-0.49.1.tgz
 
-# convert the stable/mongodb chart with a given values.yaml file
-helm convert -f values.yaml stable/mongodb
+# convert the external-dns/external-dns chart with a given values.yaml file
+helm convert -f values.yaml external-dns/external-dns
 
-# convert the stable/mongodb chart and override values using --set flag:
-helm convert --set persistence.enabled=true stable/mongodb
+# convert the external-dns/external-dns chart and override values using --set flag:
+helm convert --set dnsPolicy=null external-dns/external-dns
 ```
 
 ## Docker

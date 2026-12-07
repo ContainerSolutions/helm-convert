@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"sigs.k8s.io/kustomize/pkg/resid"
-	"sigs.k8s.io/kustomize/pkg/resource"
+	"sigs.k8s.io/kustomize/api/resource"
+	"sigs.k8s.io/kustomize/kyaml/resid"
 )
 
 // GetResourceFileName return a resource name from metadata.name
@@ -21,8 +21,16 @@ func GetResourceFileName(id resid.ResId, res *resource.Resource) (string, error)
 	if err != nil {
 		return "", err
 	}
+	kindString, ok := kind.(string)
+	if !ok {
+		return "", fmt.Errorf("resource kind is %T, expected string", kind)
+	}
+	nameString, ok := name.(string)
+	if !ok {
+		return "", fmt.Errorf("resource name is %T, expected string", name)
+	}
 
-	return strings.ToLower(fmt.Sprintf("%s-%s.yaml", name, GetKindAbbreviation(kind))), nil
+	return strings.ToLower(fmt.Sprintf("%s-%s.yaml", nameString, GetKindAbbreviation(kindString))), nil
 }
 
 // GetKindAbbreviation return the abbreviation of a given resource

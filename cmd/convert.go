@@ -18,24 +18,24 @@ import (
 	"github.com/golang/glog"
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc/status"
+	"helm.sh/helm/v4/pkg/chart"
+	"helm.sh/helm/v4/pkg/cli"
+	release "helm.sh/helm/v4/pkg/release/v1"
 	k8syaml "k8s.io/apimachinery/pkg/util/yaml"
-	helm_env "k8s.io/helm/pkg/helm/environment"
-	"k8s.io/helm/pkg/helm/helmpath"
-	"k8s.io/helm/pkg/hooks"
-	"sigs.k8s.io/kustomize/k8sdeps/kunstruct"
-	"sigs.k8s.io/kustomize/pkg/resource"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	"sigs.k8s.io/kustomize/api/hasher"
+	"sigs.k8s.io/kustomize/api/resource"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 var (
 	whitespaceRegex = regexp.MustCompile(`^\s*$`)
-	settings        helm_env.EnvSettings
+	settings        = cli.New()
 )
 
 const defaultDirectoryPermission = 0755
 
 type convertCmd struct {
-	home helmpath.Home
+	home string
 
 	chart            string
 	repoURL          string
@@ -99,7 +99,9 @@ func NewConvertCommand() *cobra.Command {
 			flag.CommandLine.Parse([]string{})
 		},
 		RunE: func(c *cobra.Command, args []string) error {
-			settings.Home = k.home
+			if k.home != "" {
+				settings.RepositoryCache = k.home
+			}
 
 			for i := 0; i < len(args); i++ {
 				k.chart = args[i]
@@ -115,7 +117,7 @@ func NewConvertCommand() *cobra.Command {
 	f := c.Flags()
 	f.StringVar(&k.name, "name", "", "release name")
 	f.VarP(&k.valueFiles, "values", "f", "specify values in a YAML file or a URL(can specify multiple)")
-	f.StringVar((*string)(&k.home), "home", helm_env.DefaultHelmHome, "location of your Helm config. Overrides $HELM_HOME")
+	f.StringVar(&k.home, "home", settings.RepositoryCache, "location of your Helm config. Overrides $HELM_HOME")
 	f.StringArrayVar(&k.values, "set", []string{}, "set values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)")
 	f.StringArrayVar(&k.fileValues, "set-file", []string{}, "set values from respective files specified via the command line (can specify multiple or separate values with commas: key1=path1,key2=path2)")
 	f.StringArrayVar(&k.stringValues, "set-string", []string{}, "set STRING values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)")
@@ -167,15 +169,19 @@ func (k *convertCmd) run() error {
 	if err != nil {
 		return prettyError(err)
 	}
+	chartAccessor, err := chart.NewAccessor(chartRequested)
+	if err != nil {
+		return err
+	}
 
 	// use chart name if destination isn't defined via flags
 	if k.destination == "" {
-		k.destination = chartRequested.Metadata.Name
+		k.destination = chartAccessor.Name()
 	}
 
 	// use chart name if name isn't defined via flags
 	if k.name == "" {
-		k.name = chartRequested.Metadata.Name
+		k.name = chartAccessor.Name()
 	}
 
 	// render charts with given values
@@ -212,7 +218,7 @@ func (k *convertCmd) run() error {
 			glog.Fatalf("Error converting yaml to resources: %v", err)
 		}
 		for _, r := range resList {
-			resources.ResMap[r.Id()] = r
+			resources.ResMap[r.CurId()] = r
 		}
 	}
 
@@ -221,9 +227,9 @@ func (k *convertCmd) run() error {
 	defaultTransfomers := []transformers.Transformer{
 		transformers.NewLabelsTransformer([]string{"chart", "release", "heritage"}),
 		transformers.NewAnnotationsTransformer([]string{
-			hooks.HookAnno,
-			hooks.HookWeightAnno,
-			hooks.HookDeleteAnno,
+			release.HookAnnotation,
+			release.HookWeightAnnotation,
+			release.HookDeleteAnnotation,
 		}),
 		transformers.NewImageTransformer(),
 		transformers.NewConfigMapTransformer(),
@@ -259,7 +265,7 @@ func (k *convertCmd) run() error {
 
 	// write to disk
 	generator := generators.NewGenerator(k.forceGen)
-	err = generator.Render(k.destination, config, chartRequested.Metadata, resources, k.comments)
+	err = generator.Render(k.destination, config, chartAccessor.MetadataAsMap(), resources, k.comments)
 	if err != nil {
 		return err
 	}
@@ -269,7 +275,7 @@ func (k *convertCmd) run() error {
 
 func newResources(in []byte) ([]*resource.Resource, error) {
 	decoder := k8syaml.NewYAMLOrJSONDecoder(bytes.NewReader(in), 1024)
-	rf := resource.NewFactory(kunstruct.NewKunstructuredFactoryImpl())
+	rf := resource.NewFactory(&hasher.Hasher{})
 
 	var result []*resource.Resource
 	var err error
@@ -285,11 +291,19 @@ func newResources(in []byte) ([]*resource.Resource, error) {
 			if list, ok := isList(out); ok {
 				for _, i := range list {
 					if item, ok := i.(map[string]interface{}); ok {
-						result = append(result, rf.FromMap(item))
+						resource, err := rf.FromMap(item)
+						if err != nil {
+							return nil, err
+						}
+						result = append(result, resource)
 					}
 				}
 			} else {
-				result = append(result, rf.FromMap(out))
+				resource, err := rf.FromMap(out)
+				if err != nil {
+					return nil, err
+				}
+				result = append(result, resource)
 			}
 		}
 	}
@@ -308,7 +322,7 @@ func prettyError(err error) error {
 		return nil
 	}
 	if s, ok := status.FromError(err); ok {
-		return fmt.Errorf(s.Message())
+		return fmt.Errorf("%s", s.Message())
 	}
 	return err
 }
