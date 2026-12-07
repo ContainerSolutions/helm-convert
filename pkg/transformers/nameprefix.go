@@ -3,7 +3,7 @@ package transformers
 import (
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/ContainerSolutions/helm-convert/pkg/utils"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 type namePrefixTransformer struct{}
@@ -23,8 +23,11 @@ func (t *namePrefixTransformer) Transform(config *ktypes.Kustomization, resource
 		if err != nil {
 			continue
 		}
-
-		resourceName = append(resourceName, name)
+		nameString, ok := name.(string)
+		if !ok {
+			continue
+		}
+		resourceName = append(resourceName, nameString)
 	}
 
 	prefix := utils.GetPrefix(resourceName)

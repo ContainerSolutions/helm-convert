@@ -6,12 +6,10 @@ import (
 
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/kylelemons/godebug/pretty"
-	"sigs.k8s.io/kustomize/k8sdeps/kunstruct"
-	"sigs.k8s.io/kustomize/pkg/gvk"
-	"sigs.k8s.io/kustomize/pkg/resid"
-	"sigs.k8s.io/kustomize/pkg/resmap"
-	"sigs.k8s.io/kustomize/pkg/resource"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	"sigs.k8s.io/kustomize/api/hasher"
+	"sigs.k8s.io/kustomize/api/resource"
+	ktypes "sigs.k8s.io/kustomize/api/types"
+	"sigs.k8s.io/kustomize/kyaml/resid"
 )
 
 type labelsTransformerArgs struct {
@@ -20,10 +18,10 @@ type labelsTransformerArgs struct {
 }
 
 func TestLabelsRun(t *testing.T) {
-	var service = gvk.Gvk{Version: "v1", Kind: "Service"}
-	var cmap = gvk.Gvk{Version: "v1", Kind: "ConfigMap"}
-	var deploy = gvk.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
-	var rf = resource.NewFactory(kunstruct.NewKunstructuredFactoryImpl())
+	var service = resid.Gvk{Version: "v1", Kind: "Service"}
+	var cmap = resid.Gvk{Version: "v1", Kind: "ConfigMap"}
+	var deploy = resid.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
+	var rf = testResourceFactory{Factory: resource.NewFactory(&hasher.Hasher{})}
 
 	for _, test := range []struct {
 		name     string
@@ -35,7 +33,7 @@ func TestLabelsRun(t *testing.T) {
 			input: &labelsTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(cmap, "cm1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -82,7 +80,7 @@ func TestLabelsRun(t *testing.T) {
 					},
 				},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(cmap, "cm1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -125,7 +123,7 @@ func TestLabelsRun(t *testing.T) {
 			input: &labelsTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(cmap, "cm1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -168,7 +166,7 @@ func TestLabelsRun(t *testing.T) {
 			expected: &labelsTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(cmap, "cm1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -214,7 +212,7 @@ func TestLabelsRun(t *testing.T) {
 			input: &labelsTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(cmap, "cm1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -289,7 +287,7 @@ func TestLabelsRun(t *testing.T) {
 			expected: &labelsTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(cmap, "cm1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",

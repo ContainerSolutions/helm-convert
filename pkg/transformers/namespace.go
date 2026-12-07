@@ -2,7 +2,7 @@ package transformers
 
 import (
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 type namespaceTransformer struct{}
@@ -22,12 +22,16 @@ func (t *namespaceTransformer) Transform(config *ktypes.Kustomization, resources
 		if err != nil {
 			continue
 		}
+		resNamespaceString, ok := resNamespace.(string)
+		if !ok {
+			continue
+		}
 
-		if namespace != "" && namespace != resNamespace {
+		if namespace != "" && namespace != resNamespaceString {
 			return nil
 		}
 
-		namespace = resNamespace
+		namespace = resNamespaceString
 	}
 
 	if namespace != "" {
@@ -38,9 +42,15 @@ func (t *namespaceTransformer) Transform(config *ktypes.Kustomization, resources
 				continue
 			}
 
-			obj := resources.ResMap[id].Map()
+			obj, err := resources.ResMap[id].Map()
+			if err != nil {
+				continue
+			}
 			metadata := obj["metadata"].(map[string]interface{})
 			delete(metadata, "namespace")
+			if err := types.SetResourceMap(res, obj); err != nil {
+				continue
+			}
 		}
 
 		config.Namespace = namespace

@@ -10,8 +10,7 @@ import (
 
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/ContainerSolutions/helm-convert/pkg/utils"
-	"k8s.io/helm/pkg/proto/hapi/chart"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 const (
@@ -34,7 +33,7 @@ func NewGenerator(force bool) *Generator {
 
 // Render to disk the kustomization.yaml, Kube-descriptor.yaml and associated resources
 func (g *Generator) Render(destination string, config *ktypes.Kustomization,
-	metadata *chart.Metadata, resources *types.Resources, addConfigComments bool) error {
+	metadata interface{}, resources *types.Resources, addConfigComments bool) error {
 	var err error
 
 	// chech if destination path already exist, prompt user to confirm override

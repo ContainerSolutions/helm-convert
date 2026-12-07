@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/kylelemons/godebug/pretty"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 func TestTransformDataSource(t *testing.T) {
@@ -15,7 +15,7 @@ func TestTransformDataSource(t *testing.T) {
 		input              map[string]string
 		sourceFiles        map[string]string
 		expectedSourceFile map[string]string
-		expectedOutput     ktypes.DataSources
+		expectedOutput     dataSources
 	}{
 		{
 			name:         "it should detect file source and literal",
@@ -31,14 +31,14 @@ func TestTransformDataSource(t *testing.T) {
 				"file1.yaml":            "content",
 				"my-configmap-name.txt": "multi\nline",
 			},
-			expectedOutput: ktypes.DataSources{
+			expectedOutput: dataSources{KvPairSources: ktypes.KvPairSources{
 				LiteralSources: []string{
 					"somevar=single line",
 				},
 				FileSources: []string{
 					"my-configmap-name.txt",
 				},
-			},
+			}},
 		},
 		{
 			name:         "it should detect env file",
@@ -54,9 +54,9 @@ func TestTransformDataSource(t *testing.T) {
 				"file1.yaml":       "content",
 				"my-configmap.env": "NODE_ENV=production\nSOMEENV=blop",
 			},
-			expectedOutput: ktypes.DataSources{
+			expectedOutput: dataSources{KvPairSources: ktypes.KvPairSources{
 				EnvSource: "my-configmap.env",
-			},
+			}},
 		},
 	} {
 		t.Run(fmt.Sprintf("%s", test.name), func(t *testing.T) {

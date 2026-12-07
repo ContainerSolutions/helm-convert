@@ -3,7 +3,7 @@ package transformers
 import (
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/ContainerSolutions/helm-convert/pkg/utils"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	ktypes "sigs.k8s.io/kustomize/api/types"
 )
 
 type labelsTransformer struct {
@@ -38,7 +38,10 @@ func (t *labelsTransformer) commonLabels(config *ktypes.Kustomization, resources
 	count := 0
 RESOURCES_LOOP:
 	for id := range resources.ResMap {
-		obj := resources.ResMap[id].Map()
+		obj, err := resources.ResMap[id].Map()
+		if err != nil {
+			continue
+		}
 
 		if _, found := obj["metadata"]; !found {
 			continue
@@ -76,7 +79,10 @@ RESOURCES_LOOP:
 
 	// delete common labels from resources
 	for id := range resources.ResMap {
-		obj := resources.ResMap[id].Map()
+		obj, err := resources.ResMap[id].Map()
+		if err != nil {
+			continue
+		}
 
 		if _, found := obj["metadata"]; !found {
 			continue
@@ -97,6 +103,9 @@ RESOURCES_LOOP:
 				}
 			}
 		}
+		if err := types.SetResourceMap(resources.ResMap[id], obj); err != nil {
+			continue
+		}
 	}
 
 	config.CommonLabels = commonLabels
@@ -107,11 +116,17 @@ RESOURCES_LOOP:
 func (t *labelsTransformer) removeLabels(config *ktypes.Kustomization, resources *types.Resources) error {
 	paths := []string{"matchLabels", "labels", "selector"}
 	for id := range resources.ResMap {
-		obj := resources.ResMap[id].Map()
+		obj, err := resources.ResMap[id].Map()
+		if err != nil {
+			continue
+		}
 		for _, path := range paths {
 			for _, key := range t.keys {
 				utils.RecursivelyRemoveKey(path, key, obj)
 			}
+		}
+		if err := types.SetResourceMap(resources.ResMap[id], obj); err != nil {
+			continue
 		}
 	}
 	return nil

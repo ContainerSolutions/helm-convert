@@ -9,15 +9,13 @@ import (
 	"github.com/ContainerSolutions/helm-convert/pkg/types"
 	"github.com/kylelemons/godebug/pretty"
 	corev1 "k8s.io/api/core/v1"
-	"sigs.k8s.io/kustomize/k8sdeps/kunstruct"
-	"sigs.k8s.io/kustomize/pkg/gvk"
-	"sigs.k8s.io/kustomize/pkg/resid"
-	"sigs.k8s.io/kustomize/pkg/resmap"
-	"sigs.k8s.io/kustomize/pkg/resource"
-	ktypes "sigs.k8s.io/kustomize/pkg/types"
+	"sigs.k8s.io/kustomize/api/hasher"
+	"sigs.k8s.io/kustomize/api/resource"
+	ktypes "sigs.k8s.io/kustomize/api/types"
+	"sigs.k8s.io/kustomize/kyaml/resid"
 )
 
-var rf = resource.NewFactory(kunstruct.NewKunstructuredFactoryImpl())
+var rf = testResourceFactory{Factory: resource.NewFactory(&hasher.Hasher{})}
 
 type secretTransformerArgs struct {
 	config    *ktypes.Kustomization
@@ -25,7 +23,7 @@ type secretTransformerArgs struct {
 }
 
 func TestSecretRun(t *testing.T) {
-	var secret = gvk.Gvk{Version: "v1", Kind: "Secret"}
+	var secret = resid.Gvk{Version: "v1", Kind: "Secret"}
 
 	cert, err := ioutil.ReadFile("./testdata/tls.cert")
 	if err != nil {
@@ -46,7 +44,7 @@ func TestSecretRun(t *testing.T) {
 			input: &secretTransformerArgs{
 				config: &ktypes.Kustomization{},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{
+					ResMap: types.ResourceMap{
 						resid.NewResId(secret, "secret1"): rf.FromMap(
 							map[string]interface{}{
 								"apiVersion": "v1",
@@ -92,7 +90,7 @@ func TestSecretRun(t *testing.T) {
 						ktypes.SecretArgs{
 							GeneratorArgs: ktypes.GeneratorArgs{
 								Name: "secret1",
-								DataSources: ktypes.DataSources{
+								KvPairSources: ktypes.KvPairSources{
 									EnvSource: "secret1.env",
 								},
 							},
@@ -101,7 +99,7 @@ func TestSecretRun(t *testing.T) {
 						ktypes.SecretArgs{
 							GeneratorArgs: ktypes.GeneratorArgs{
 								Name: "secret2",
-								DataSources: ktypes.DataSources{
+								KvPairSources: ktypes.KvPairSources{
 									FileSources: []string{
 										"secret2-tls.cert",
 										"secret2-tls.key",
@@ -113,7 +111,7 @@ func TestSecretRun(t *testing.T) {
 						ktypes.SecretArgs{
 							GeneratorArgs: ktypes.GeneratorArgs{
 								Name: "secret3",
-								DataSources: ktypes.DataSources{
+								KvPairSources: ktypes.KvPairSources{
 									LiteralSources: []string{},
 								},
 							},
@@ -122,7 +120,7 @@ func TestSecretRun(t *testing.T) {
 					},
 				},
 				resources: &types.Resources{
-					ResMap: resmap.ResMap{},
+					ResMap: types.ResourceMap{},
 					SourceFiles: map[string]string{
 						"secret1.env":      "DB_PASSWORD=password\nDB_USERNAME=admin",
 						"secret2-tls.cert": string(cert),

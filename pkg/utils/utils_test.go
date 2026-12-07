@@ -5,13 +5,24 @@ import (
 	"testing"
 
 	"github.com/kylelemons/godebug/pretty"
-	"sigs.k8s.io/kustomize/k8sdeps/kunstruct"
-	"sigs.k8s.io/kustomize/pkg/gvk"
-	"sigs.k8s.io/kustomize/pkg/resid"
-	"sigs.k8s.io/kustomize/pkg/resource"
+	"sigs.k8s.io/kustomize/api/hasher"
+	"sigs.k8s.io/kustomize/api/resource"
+	"sigs.k8s.io/kustomize/kyaml/resid"
 )
 
-var rf = resource.NewFactory(kunstruct.NewKunstructuredFactoryImpl())
+var rf = testResourceFactory{Factory: resource.NewFactory(&hasher.Hasher{})}
+
+type testResourceFactory struct {
+	*resource.Factory
+}
+
+func (f testResourceFactory) FromMap(m map[string]interface{}) *resource.Resource {
+	r, err := f.Factory.FromMap(m)
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
 
 type getResourceFileNameArgs struct {
 	id       resid.ResId
@@ -19,7 +30,7 @@ type getResourceFileNameArgs struct {
 }
 
 func TestGetResourceFileName(t *testing.T) {
-	var deploy = gvk.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
+	var deploy = resid.Gvk{Group: "apps", Version: "v1", Kind: "Deployment"}
 
 	for _, test := range []struct {
 		name     string
